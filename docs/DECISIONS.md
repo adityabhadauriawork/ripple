@@ -44,3 +44,15 @@ line of the engine can be explained and defended.
 - **At least one key column**: `GroupBy` requires `len(key_cols) >= 1` so empty
   tables/groups never need SQL's special-case `(0, NULL)` global-aggregate row
   (values in Ripple are strictly non-null).
+
+## Milestone 2 — SQL Front End
+
+- **Strict non-null & no-guess policy**: `NULL`, outer/cross joins, `OR`,
+  `DISTINCT`, `SELECT *`, subqueries, `HAVING`, `ORDER BY`, `LIMIT`, and
+  non-equi `ON` conditions raise `SQLParseError` with exact character offset.
+  Ambiguous columns, type mismatches, global aggregates without `GROUP BY`, and
+  `GROUP BY` without aggregates raise `SQLPlanError`.
+- **Live view initial catch-up**: `CREATE LIVE VIEW` immediately feeds existing
+  base-table states into the new `ViewPlan` so views created after data load
+  match SQLite right away.
+- **Self-joins**: Supported via distinct table aliases (`FROM t a JOIN t b ON ...`).

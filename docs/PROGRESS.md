@@ -30,12 +30,14 @@
 - **Milestone 2 / Stage 3**: SQL planner (`ripple/sql/planner.py`) and
   `Database` engine (`ripple/engine.py`) with 14 tests and
   `docs/learn/m2-stage3-planner-engine.md`.
+- **Milestone 2 / Stage 4**: Randomized SQL query + multi-table data fuzzer
+  against SQLite (`tests/test_sql_fuzz.py`, 85 total tests passing) and
+  `docs/learn/m2-stage4-sql-fuzzing.md`.
 
 ## Next
-- **Milestone 2 / Stage 4**: Randomized SQL query + data fuzz tests against
-  SQLite (`tests/test_sql_fuzz.py`).
 - **Milestone 3**: Durable server (WAL + CRC32 + fsync, atomic checkpoints,
-  transaction IDs, WebSocket JSON protocol, crash tests).
+  transaction IDs, WebSocket JSON protocol, slow-subscriber isolation,
+  kill-9 crash tests).
 - **Milestone 4**: Web app (React+TS, Node+Express, MongoDB, Docker Compose,
   GitHub Actions, README).
 - **Milestone 1 / Stage 3**: `EquiJoin` operator.
