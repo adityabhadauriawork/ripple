@@ -24,12 +24,15 @@
   SQLite (`tests/test_pipeline.py`), 10k/100k/1M benchmark suite against
   indexed SQLite (`bench/run_benchmarks.py`), `docs/05-benchmarks.md`, and
   `docs/learn/m1-stage5-pipelines-and-benchmarks.md`.
+- **Milestone 2 / Stages 1–2**: Handwritten SQL lexer, immutable AST, and
+  recursive-descent parser (`ripple/sql/lexer.py`, `ast.py`, `parser.py`,
+  `errors.py`) with 25 unit tests and `docs/learn/m2-stage1-2-lexer-parser.md`.
 
 ## Next
-- **Milestone 2**: SQL front end (handwritten lexer, parser, planner) for
-  `CREATE TABLE`, `CREATE LIVE VIEW`, `SELECT` columns / `COUNT(*)` / `SUM`,
-  `FROM` with optional `INNER` equi-joins, `WHERE` comparisons joined by `AND`,
-  and `GROUP BY`.
+- **Milestone 2 / Stage 3**: SQL planner (`ripple/sql/planner.py`) and
+  `Database` engine (`ripple/engine.py`).
+- **Milestone 2 / Stage 4**: Randomized SQL query + data fuzz tests against
+  SQLite (`tests/test_sql_fuzz.py`).
 - **Milestone 3**: Durable server (WAL + CRC32 + fsync, atomic checkpoints,
   transaction IDs, WebSocket JSON protocol, crash tests).
 - **Milestone 4**: Web app (React+TS, Node+Express, MongoDB, Docker Compose,
