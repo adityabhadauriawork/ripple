@@ -10,9 +10,13 @@ requires-python = ">=3.12"
 dependencies = []
 
 [project.optional-dependencies]
+server = [
+    "websockets==17.4",
+]
 dev = [
     "pytest==9.2.0",
     "hypothesis==6.179.0",
+    "websockets==17.4",
 ]
 
 [tool.setuptools.packages.find]

@@ -33,11 +33,16 @@
 - **Milestone 2 / Stage 4**: Randomized SQL query + multi-table data fuzzer
   against SQLite (`tests/test_sql_fuzz.py`, 85 total tests passing) and
   `docs/learn/m2-stage4-sql-fuzzing.md`.
+- **Milestone 3 / Stage 1**: Binary WAL with length+CRC32+`fsync` and torn-tail
+  recovery (`server/wal.py`), atomic checkpoints (`server/checkpoint.py`), 4
+  tests, and `docs/learn/m3-stage1-wal-checkpoint.md`.
 
 ## Next
-- **Milestone 3**: Durable server (WAL + CRC32 + fsync, atomic checkpoints,
-  transaction IDs, WebSocket JSON protocol, slow-subscriber isolation,
-  kill-9 crash tests).
+- **Milestone 3 / Stages 2–3**: Durable serial writer (`server/store.py`) with
+  `tx_id` idempotency + WebSocket JSON protocol with numbered deltas,
+  gapless reconnect, and slow-subscriber isolation (`server/ws_server.py`).
+- **Milestone 3 / Stage 4**: Hard-kill (`kill -9` / `proc.kill()`) crash tests
+  against SQLite (`tests/test_crash.py`).
 - **Milestone 4**: Web app (React+TS, Node+Express, MongoDB, Docker Compose,
   GitHub Actions, README).
 - **Milestone 1 / Stage 3**: `EquiJoin` operator.
