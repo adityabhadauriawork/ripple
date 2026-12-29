@@ -40,6 +40,18 @@ class Database:
             raise SQLPlanError(f"Unknown table {name!r}")
         return table.state
 
+    def table_weight(self, name: str, row: tuple[int | str, ...]) -> int:
+        table = self._tables.get(name)
+        if table is None:
+            raise SQLPlanError(f"Unknown table {name!r}")
+        return table.weight(row)
+
+    def table_row_count(self, name: str) -> int:
+        table = self._tables.get(name)
+        if table is None:
+            raise SQLPlanError(f"Unknown table {name!r}")
+        return len(table)
+
     def view_state(self, name: str) -> ZSet:
         view = self._views.get(name)
         if view is None:
@@ -118,10 +130,10 @@ class Database:
                 raise SQLPlanError(f"Unknown table {table_name!r}")
             for row, weight in delta.items():
                 schema.validate_row_types(row)
-                if table.state.weight(row) + weight < 0:
+                if table.weight(row) + weight < 0:
                     raise InvalidDeltaError(
                         f"Cannot delete row {row!r} from {table_name!r}: "
-                        f"current weight is {table.state.weight(row)}, delta is {weight}"
+                        f"current weight is {table.weight(row)}, delta is {weight}"
                     )
 
         # Phase 2: Commit base table changes.

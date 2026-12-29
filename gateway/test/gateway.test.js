@@ -128,3 +128,48 @@ test("auth register/login hashes password and protects dashboards & mutation rou
     server.close();
   }
 });
+
+test("fraud demo reliably seeds and emits live high-risk high-value orders", async () => {
+  const store = createMemoryStore();
+  const appliedOrders = [];
+  const mockRpc = async (payload) => {
+    if (payload.type === "apply" && payload.changes?.orders) {
+      appliedOrders.push(...payload.changes.orders);
+    }
+    return { type: "ack", seq: 1 };
+  };
+  const app = createApp({ store, rippleRpc: mockRpc, jwtSecret: TEST_SECRET });
+  const { server, baseUrl } = await startTestServer(app);
+
+  try {
+    const reg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "demo@example.com", password: "password123" }),
+    });
+    const { token } = await reg.json();
+
+    const startRes = await fetch(`${baseUrl}/api/demo/start`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(startRes.status, 200);
+
+    // Wait for at least one live tick (initial tick fires at 200ms)
+    await new Promise((r) => setTimeout(r, 450));
+    await fetch(`${baseUrl}/api/demo/stop`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    const isFraudOrder = ([[_id, acctId, cents]]) => acctId % 4 === 0 && cents >= 50000;
+    const fraudOrders = appliedOrders.filter(isFraudOrder);
+    // Must have >= 2 seeded fraud orders + >= 1 live-tick fraud order
+    assert.ok(
+      fraudOrders.length >= 3,
+      `Expected >= 3 fraud-triggering orders (seeded + live), got ${fraudOrders.length}`
+    );
+  } finally {
+    server.close();
+  }
+});

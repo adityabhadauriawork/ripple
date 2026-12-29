@@ -95,23 +95,41 @@ class GroupBy:
         key_cols = self._key_cols
         sum_cols = self._sum_cols
         state_width = self._state_width
+        single_key = len(key_cols) == 1
+        k0 = key_cols[0]
 
         # Phase 1: Fold the entire batch into per-group deltas.
         batch_deltas: dict[Row, list[int]] = {}
-        for row, weight in delta.items():
-            gkey = tuple(row[c] for c in key_cols)
-            d = batch_deltas.get(gkey)
-            if d is None:
-                d = [0] * state_width
-                batch_deltas[gkey] = d
-            d[0] += weight
-            for i, col in enumerate(sum_cols):
-                val = row[col]
-                if isinstance(val, bool) or not isinstance(val, int):
+        if single_key and len(sum_cols) == 1:
+            s0 = sum_cols[0]
+            for row, weight in delta.items():
+                gkey: Row = (row[k0],)
+                d = batch_deltas.get(gkey)
+                if d is None:
+                    d = [0, 0]
+                    batch_deltas[gkey] = d
+                d[0] += weight
+                val = row[s0]
+                if type(val) is not int:
                     raise TypeError(
-                        f"SUM column {col} requires int, got {val!r} ({type(val).__name__})"
+                        f"SUM column {s0} requires int, got {val!r} ({type(val).__name__})"
                     )
-                d[1 + i] += weight * val
+                d[1] += weight * val
+        else:
+            for row, weight in delta.items():
+                gkey = (row[k0],) if single_key else tuple(row[c] for c in key_cols)
+                d = batch_deltas.get(gkey)
+                if d is None:
+                    d = [0] * state_width
+                    batch_deltas[gkey] = d
+                d[0] += weight
+                for i, col in enumerate(sum_cols):
+                    val = row[col]
+                    if type(val) is not int:
+                        raise TypeError(
+                            f"SUM column {col} requires int, got {val!r} ({type(val).__name__})"
+                        )
+                    d[1 + i] += weight * val
 
         # Phase 2: Update each affected group once and emit at most (-1 old, +1 new).
         out: dict[Row, int] = {}

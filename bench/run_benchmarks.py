@@ -6,19 +6,28 @@ workloads where Ripple is slower than SQLite.
 
 from __future__ import annotations
 
+import asyncio
 import ctypes
 import gc
+import json
 import os
 import platform
 import random
+import shutil
 import sqlite3
 import statistics
 import sys
+import tempfile
 import time
 import tracemalloc
 from dataclasses import dataclass
+from pathlib import Path
+
+import websockets
 
 from ripple import Accumulator, Count, EquiJoin, Filter, GroupBy, Sum, ZSet
+from server.store import zset_to_json
+from server.ws_server import RippleServer
 
 REGIONS = ("north", "south", "east", "west", "central")
 
@@ -407,14 +416,119 @@ def bench_high_churn_slower(n_rows: int, churn_frac: float, iterations: int) -> 
     )
 
 
+@dataclass(frozen=True)
+class E2EBenchResult:
+    rows: int
+    delta_size: int
+    e2e_median_ms: float
+    e2e_p95_ms: float
+    ack_median_ms: float
+
+
+def bench_e2e_wal_ws(n_rows: int, delta_size: int, iterations: int) -> E2EBenchResult:
+    """Measure true end-to-end latency: client WS apply -> WAL fsync -> view step -> subscriber WS delta."""
+
+    async def _run() -> E2EBenchResult:
+        tmp = Path(tempfile.mkdtemp(prefix=f"ripple_bench_e2e_{n_rows}_"))
+        orders = _generate_orders(n_rows, seed=500 + n_rows)
+        srv = RippleServer(tmp, checkpoint_interval=10_000)
+        await srv.start()
+        try:
+            srv.store.execute_ddl(
+                "CREATE TABLE orders (id INTEGER, cust_id INTEGER, region TEXT, cents INTEGER)",
+                tx_id="bench-ddl-1",
+            )
+            srv.store.execute_ddl(
+                "CREATE LIVE VIEW region_stats AS "
+                "SELECT region, COUNT(*) AS cnt, SUM(cents) AS total "
+                "FROM orders WHERE cents >= 5000 GROUP BY region",
+                tx_id="bench-ddl-2",
+            )
+            # Load initial table state into the engine before timing incremental E2E writes.
+            srv.store.db.apply({"orders": ZSet.from_rows(orders)})
+
+            ack_times: list[float] = []
+            e2e_times: list[float] = []
+            rng = random.Random(1234)
+            warmup = 2
+
+            async with (
+                websockets.connect(srv.url) as writer,
+                websockets.connect(srv.url) as subscriber,
+            ):
+                await subscriber.send(
+                    json.dumps({"type": "subscribe", "view": "region_stats"})
+                )
+                snap = json.loads(await subscriber.recv())
+                assert snap["type"] == "snapshot"
+
+                for it in range(warmup + iterations):
+                    old_rows = []
+                    new_rows = []
+                    for j in range(delta_size):
+                        idx = rng.randrange(n_rows)
+                        old_r = orders[idx]
+                        # Guarantee at least one row crosses >= 5000 so a live delta is emitted.
+                        cents = 7500 + it * 10 + j if j == 0 else rng.randint(100, 10_000)
+                        new_r = (old_r[0], old_r[1], REGIONS[(idx + it + 1) % len(REGIONS)], cents)
+                        old_rows.append(old_r)
+                        new_rows.append(new_r)
+                        orders[idx] = new_r
+
+                    delta = ZSet.from_batch(
+                        updates=list(zip(old_rows, new_rows, strict=True))
+                    )
+                    msg = json.dumps(
+                        {
+                            "type": "apply",
+                            "tx_id": f"e2e-{n_rows}-{it}",
+                            "changes": {"orders": zset_to_json(delta)},
+                        }
+                    )
+
+                    t0 = time.perf_counter()
+                    await writer.send(msg)
+                    ack_raw = await writer.recv()
+                    t_ack = time.perf_counter()
+                    delta_raw = await subscriber.recv()
+                    t_e2e = time.perf_counter()
+
+                    ack_obj = json.loads(ack_raw)
+                    delta_obj = json.loads(delta_raw)
+                    assert ack_obj["type"] == "ack"
+                    assert delta_obj["type"] == "delta"
+
+                    if it >= warmup:
+                        ack_times.append(t_ack - t0)
+                        e2e_times.append(t_e2e - t0)
+
+            e2e_med, e2e_p95 = _stats_ms(e2e_times)
+            ack_med, _ = _stats_ms(ack_times)
+            return E2EBenchResult(
+                rows=n_rows,
+                delta_size=delta_size,
+                e2e_median_ms=e2e_med,
+                e2e_p95_ms=e2e_p95,
+                ack_median_ms=ack_med,
+            )
+        finally:
+            await srv.stop()
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    return asyncio.run(_run())
+
+
 def main() -> None:
-    print("=== Ripple Milestone 1 Benchmark Suite ===")
+    print("=== Ripple Benchmark Suite (Engine vs. Indexed SQLite + E2E WAL/WS) ===")
     print(f"OS:       {platform.platform()}")
     print(f"CPU:      {platform.processor()} ({os.cpu_count()} logical cores)")
     print(f"Python:   {sys.version.split()[0]}")
     print(f"SQLite:   {sqlite3.sqlite_version}")
     print("Method:   time.perf_counter(), in-memory SQLite with B-tree indexes + ANALYZE,")
-    print("          2 warmup iterations (1 for heavy churn), reporting median & p95 in ms.\n")
+    print("          2 warmup iterations (1 for heavy churn), reporting median & p95 in ms.")
+    print("Included: Small-delta Ripple = in-memory operator step(delta); SQLite = UPDATE + full query.")
+    print("          50% churn Ripple = operator step(delta); SQLite = full query only (UPDATE excluded).")
+    print("          E2E WAL+WS = client WS send -> WAL append+fsync -> view step -> subscriber WS delta.\n")
 
     results: list[BenchResult] = []
 
@@ -443,6 +557,24 @@ def main() -> None:
             f"{r.ripple_median_ms:>9.3f}ms {r.ripple_p95_ms:>9.3f}ms "
             f"{r.sqlite_median_ms:>9.3f}ms {r.sqlite_p95_ms:>9.3f}ms "
             f"{r.speedup:>8.1f}x {r.ripple_mem_mb:>8.2f}MB {r.process_rss_mb:>7.1f}MB"
+        )
+
+    print("\n=== End-to-End Latency (Client WS Write -> WAL fsync -> Live Subscriber WS Delta) ===")
+    e2e_results = [
+        bench_e2e_wal_ws(10_000, delta_size=10, iterations=10),
+        bench_e2e_wal_ws(100_000, delta_size=10, iterations=10),
+        bench_e2e_wal_ws(1_000_000, delta_size=10, iterations=5),
+    ]
+    e2e_header = (
+        f"{'Workload':<42} {'Rows':>10} {'Delta':>8} "
+        f"{'Ack med':>11} {'E2E med':>11} {'E2E p95':>11}"
+    )
+    print(e2e_header)
+    print("-" * len(e2e_header))
+    for e in e2e_results:
+        print(
+            f"{'WS apply + WAL fsync + WS delta':<42} {e.rows:>10,} {e.delta_size:>8,} "
+            f"{e.ack_median_ms:>9.3f}ms {e.e2e_median_ms:>9.3f}ms {e.e2e_p95_ms:>9.3f}ms"
         )
 
 

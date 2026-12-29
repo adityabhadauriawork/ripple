@@ -239,18 +239,18 @@ class DurableStore:
                     delta_ms=0.0,
                 )
 
-            # Phase 1: Validate all deltas before writing WAL.
+            # Phase 1: Validate all deltas in O(|delta|) before writing WAL.
             for tname, delta in changes.items():
                 if tname not in self._db.table_names:
                     raise SQLPlanError(f"Unknown table {tname!r}")
                 schema = self._db.table_schema(tname)
-                cur_state = self._db.table_state(tname)
                 for row, weight in delta.items():
                     schema.validate_row_types(row)
-                    if cur_state.weight(row) + weight < 0:
+                    cur_w = self._db.table_weight(tname, row)
+                    if cur_w + weight < 0:
                         raise InvalidDeltaError(
                             f"Cannot delete row {row!r} from {tname!r}: "
-                            f"current weight is {cur_state.weight(row)}, delta is {weight}"
+                            f"current weight is {cur_w}, delta is {weight}"
                         )
 
             next_seq = self._seq + 1

@@ -86,6 +86,43 @@ Hypothesis stress tests, and 100-cycle `kill -9` crash tests.
   - *Fix*: Compute topological depth per node and space siblings evenly per
     layer.
 
+---
+
+## Follow-Up Audit Findings (Fixed & Verified)
+
+- **A-11 (HIGH) — Fraud Demo Could Produce 0 Alerts (`gateway/src/app.js`, `server/demo_seed.py`)**
+  - *Issue*: Random order sampling gave only a 5.5% per-order probability of
+    hitting a high-risk account with `cents >= 50000`, producing `0` alerts on
+    short runs.
+  - *Fix*: Seeded baseline orders including 2 guaranteed high-risk high-value
+    alerts on `demo/start`, and guaranteed at least 1 deterministic live fraud
+    alert on every demo tick.
+  - *Regression tests*: `tests/test_demo_seed.py` (fails if seeded alerts < 2
+    or live WS `fraud_alerts` delta is missing) and `gateway/test/gateway.test.js`
+    (fails if fewer than 3 seeded+live fraud orders are emitted).
+
+- **A-12 (MEDIUM) — 50% Churn p95 Spike (`3,752 ms`) Profiled & Fixed (`ripple/operators/groupby.py`)**
+  - *Root cause*: `cProfile` showed `GroupBy.step` consumed 74% of runtime
+    (`6.24s / 8.45s`), dominated by `1,012,614` per-row generator frames
+    (`tuple(row[c] for c in key_cols)`) and `1,012,624` `isinstance` calls (plus
+    background CPU contention during the earlier run).
+  - *Fix*: Added a single-key / single-sum fast path avoiding generator frames
+    and replaced double `isinstance` checks with `type(val) is not int`.
+  - *Result*: 50% churn median dropped from `538.1 ms` → `60.1 ms` (~9x faster)
+    and p95 dropped from `3,752.5 ms` → `102.1 ms` (~36x lower).
+
+- **A-13 (HIGH) — $O(|T|)$ Full-Table Dict Copy in `BaseTable.apply()` & `Accumulator.step()` Caught by 1M E2E Benchmark**
+  - *Issue*: Measuring true E2E latency (`WS apply -> WAL fsync -> view step -> WS delta`)
+    showed latency scaling linearly with table size (`4.2 ms` at 10k → `14.7 ms`
+    at 100k → `168.5 ms` at 1M) because `BaseTable.apply()` called
+    `self._state = self._state + delta`, copying the entire 1M-entry dict!
+  - *Fix*: Mutate `BaseTable._data` and `Accumulator._data` in place in
+    $O(|\Delta|)$ after atomic Phase-1 validation (while `.state` still returns
+    an immutable snapshot).
+  - *Result*: E2E latency (including disk `os.fsync()`) is now flat across table
+    sizes: `3.035 ms` (10k) → `3.152 ms` (100k) → `3.350 ms` (1M) (**50x faster**
+    at 1M rows).
+
 ### LOW / VERIFIED CLEAN
 
 - **UI numbers**: Verified `web/src/App.tsx` has zero hardcoded/fake metrics;

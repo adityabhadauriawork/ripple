@@ -312,7 +312,7 @@ class RippleServer:
                                         {"name": c.name, "type": c.col_type}
                                         for c in db.table_schema(t).columns
                                     ],
-                                    "row_count": len(db.table_state(t)),
+                                    "row_count": db.table_row_count(t),
                                 }
                                 for t in db.table_names
                             },

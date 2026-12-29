@@ -208,7 +208,7 @@ class ViewPlan:
 
         out_delta = self._final_project.step(current)
         if out_delta:
-            self._accumulator.step(out_delta)
+            self._accumulator.add(out_delta)
         return out_delta
 
 

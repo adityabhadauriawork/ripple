@@ -63,17 +63,36 @@ async def run_demo_generator(
         )
         await ws.recv()
 
+        # Seed initial baseline orders including guaranteed high-risk fraud alerts.
+        await ws.send(
+            json.dumps(
+                {
+                    "type": "apply",
+                    "tx_id": "demo-seed-orders",
+                    "changes": {
+                        "orders": [
+                            [[900_001, 4, 75_000, "lux_watch"], 1],
+                            [[900_002, 8, 92_000, "fast_wire"], 1],
+                            [[900_003, 1, 2_400, "acme_cloud"], 1],
+                        ]
+                    },
+                }
+            )
+        )
+        await ws.recv()
+
         order_id = 1
         batch_num = 0
         while max_batches is None or batch_num < max_batches:
             batch_num += 1
             entries: list[list[Any]] = []
-            for _ in range(5):
-                acct_id = rng.randint(1, 20)
-                # Occasional high-value order to trigger fraud_alerts
+            for i in range(5):
+                # Guarantee at least one live fraud-alert order per batch.
+                force_fraud = i == 0
+                acct_id = 4 * (1 + (batch_num % 5)) if force_fraud else rng.randint(1, 20)
                 cents = (
-                    rng.randint(50_000, 150_000)
-                    if rng.random() < 0.2
+                    rng.randint(55_000, 150_000)
+                    if (force_fraud or rng.random() < 0.25)
                     else rng.randint(500, 15_000)
                 )
                 merchant = rng.choice(MERCHANTS)

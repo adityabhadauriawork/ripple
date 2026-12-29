@@ -45,10 +45,14 @@ export function createApp({ store, rippleRpc, jwtSecret }) {
     demoBatch += 1;
     const entries = [];
     for (let i = 0; i < 4; i++) {
-      const acctId = 1 + Math.floor(demoRng() * 20);
-      const highVal = demoRng() < 0.22;
+      // Guarantee at least one live fraud-alert order per tick on a high-risk account (id % 4 === 0).
+      const forceFraud = i === 0;
+      const acctId = forceFraud
+        ? 4 * (1 + (demoBatch % 5))
+        : 1 + Math.floor(demoRng() * 20);
+      const highVal = forceFraud || demoRng() < 0.25;
       const cents = highVal
-        ? 50000 + Math.floor(demoRng() * 100000)
+        ? 55000 + Math.floor(demoRng() * 95000)
         : 500 + Math.floor(demoRng() * 15000);
       const merchant = MERCHANTS[Math.floor(demoRng() * MERCHANTS.length)];
       entries.push([[demoOrderId++, acctId, cents, merchant], 1]);
@@ -202,6 +206,19 @@ export function createApp({ store, rippleRpc, jwtSecret }) {
         type: "apply",
         tx_id: "demo-seed-accounts",
         changes: { accounts },
+      });
+
+      // Seed initial baseline orders including guaranteed high-risk fraud alerts.
+      await rippleRpc({
+        type: "apply",
+        tx_id: "demo-seed-orders",
+        changes: {
+          orders: [
+            [[900001, 4, 75000, "lux_watch"], 1],
+            [[900002, 8, 92000, "fast_wire"], 1],
+            [[900003, 1, 2400, "acme_cloud"], 1],
+          ],
+        },
       });
 
       if (!demoActive) {
