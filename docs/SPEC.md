@@ -18,13 +18,20 @@ Keep `docs/PROGRESS.md` updated (done, next, known bugs).
   machine and method. Never tune the comparison to favour Ripple.
 
 ## Way of Working
-- Work through a whole stage without asking about small choices; record them in
-  `docs/DECISIONS.md`. Ask only if a choice changes behaviour or architecture.
-- At the end of each stage: run ALL tests, show the real output, commit, explain
-  the design simply, then ask 3 interview questions. Wait for user answers,
-  correct them, then continue.
-- Never weaken or skip a test. Fix the root cause. For every bug found, add a
-  regression test.
+- Project root is `C:\dev\RIPPLE`.
+- Build Milestones 1 to 4 in order, without asking questions or waiting for
+  approval. Record small choices in `docs/DECISIONS.md`.
+- Stop only if something needs user action (an install, a password, an account)
+  or a choice would delete work or change the architecture.
+- After each stage: run all tests, fix failures at the root, never weaken or
+  skip a test, commit, and update `docs/PROGRESS.md`.
+- Never report something as working unless it was run.
+- For each stage, write a short plain-English note in `docs/learn/`: how it
+  works, why it was designed that way, and likely interview questions with
+  answers.
+- At the end of each milestone, give a short report with real test output, then
+  continue.
+- For every bug found, add a regression test.
 - Build nothing outside the current milestone.
 
 ## Milestone 1: Delta Engine

@@ -6,10 +6,11 @@
   all-or-nothing batch validation), `Accumulator`, `UnaryOperator` /
   `BinaryOperator` protocols, `SQLiteOracle` (exact bag semantics), Hypothesis
   batch generators, and Stage 0 unit + property tests.
+- **Milestone 1 / Stage 1**: `Filter` stateless linear operator, unit +
+  linearity + SQLite oracle Hypothesis tests, `docs/01-filter.md`, and
+  `docs/learn/m1-stage1-filter.md`.
 
 ## Next
-- **Milestone 1 / Stage 1**: `Filter` operator + unit/Hypothesis tests against
-  SQLite + `docs/01-filter.md`.
 - **Milestone 1 / Stage 2**: `Project` operator.
 - **Milestone 1 / Stage 3**: `EquiJoin` operator.
 - **Milestone 1 / Stage 4**: `GroupBy` (`COUNT(*)`, multiple `SUM`s).
