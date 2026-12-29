@@ -35,3 +35,12 @@ line of the engine can be explained and defended.
   either a single `int` column index or a `Sequence[int]` for composite keys.
   When all rows for a key reach weight `0`, the key bucket is deleted from
   `_left_index` / `_right_index` to prevent unbounded memory growth.
+
+## Stage 4 — GroupBy
+
+- **Always track `row_count` internally**: Even when `Count()` is not requested,
+  slot 0 of each group's state tracks `row_count` so groups with `SUM == 0`
+  remain alive while `row_count > 0` and are deleted when `row_count == 0`.
+- **At least one key column**: `GroupBy` requires `len(key_cols) >= 1` so empty
+  tables/groups never need SQL's special-case `(0, NULL)` global-aggregate row
+  (values in Ripple are strictly non-null).

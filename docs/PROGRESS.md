@@ -16,9 +16,14 @@
   dual-side key indexes and empty-bucket pruning, unit + dual-side/composite
   SQLite oracle Hypothesis tests, `docs/03-equijoin.md`, and
   `docs/learn/m1-stage3-equijoin.md`.
+- **Milestone 1 / Stage 4**: `GroupBy` stateful operator (`Count()`, multiple
+  `Sum(col)`s, batch-first updates, single retract/emit, omit if unchanged,
+  empty-group deletion), unit + SQLite oracle Hypothesis tests,
+  `docs/04-groupby.md`, and `docs/learn/m1-stage4-groupby.md`.
 
 ## Next
-- **Milestone 1 / Stage 4**: `GroupBy` (`COUNT(*)`, multiple `SUM`s).
+- **Milestone 1 / Stage 5**: Composed pipeline tests + `bench/` (10k, 100k, 1M
+  rows vs. indexed SQLite).
 - **Milestone 1 / Stage 3**: `EquiJoin` operator.
 - **Milestone 1 / Stage 4**: `GroupBy` (`COUNT(*)`, multiple `SUM`s).
 - **Milestone 1 / Stage 5**: Composed pipeline tests + `bench/` (10k, 100k, 1M
