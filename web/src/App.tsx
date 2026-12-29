@@ -10,6 +10,37 @@ function wsBaseUrl(): string {
   return `${proto}//${window.location.host}/ws`;
 }
 
+function isMoneyColumn(colName: string): boolean {
+  return /cents|price|amount|revenue|usd/i.test(colName);
+}
+
+function formatCurrency(cents: number): string {
+  return (cents / 100).toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+  });
+}
+
+function formatCellValue(colName: string, value: CellValue): string {
+  if (typeof value === "number" && isMoneyColumn(colName)) {
+    return formatCurrency(value);
+  }
+  return String(value);
+}
+
+function formatBarLabel(colName: string, value: CellValue): string {
+  if (/acct_id|account_id|^account$/i.test(colName)) {
+    return `Account ${value}`;
+  }
+  if (/cust_id|customer_id|^customer$/i.test(colName)) {
+    return `Customer ${value}`;
+  }
+  if (/order_id/i.test(colName)) {
+    return `Order ${value}`;
+  }
+  return String(value);
+}
+
 export function App() {
   const [status, setStatus] = useState<StatusResponse | null>(null);
   const [selectedView, setSelectedView] = useState<string>("fraud_alerts");
@@ -25,6 +56,7 @@ export function App() {
       "GROUP BY a.region"
   );
   const [sqlMessage, setSqlMessage] = useState<string>("");
+  const [showWeights, setShowWeights] = useState<boolean>(false);
 
   // Auth & Saved Dashboards
   const [token, setToken] = useState<string>(() => localStorage.getItem("ripple_token") || "");
@@ -250,6 +282,12 @@ export function App() {
           <span className="subtitle">DBSP Z-Set Incremental Live Views</span>
         </div>
         <div className="controls">
+          <span
+            className={`status-pill ${status?.demoRunning ? "running" : "stopped"}`}
+            data-testid="demo-status"
+          >
+            {status?.demoRunning ? "● Demo running" : "○ Demo stopped"}
+          </span>
           <button className="btn primary" onClick={() => toggleDemo(true)}>
             Start Fraud Demo
           </button>
@@ -330,6 +368,14 @@ export function App() {
           <div className="row between">
             <h2>Live View Stream (seq {viewSeq})</h2>
             <div className="tabs">
+              <label className="toggle">
+                <input
+                  type="checkbox"
+                  checked={showWeights}
+                  onChange={(e) => setShowWeights(e.target.checked)}
+                />
+                Show weights
+              </label>
               {Object.keys(status?.views || {}).map((v) => (
                 <button
                   key={v}
@@ -351,16 +397,16 @@ export function App() {
                       {activeView.columns.map((c) => (
                         <th key={c}>{c}</th>
                       ))}
-                      <th>weight</th>
+                      {showWeights && <th>weight</th>}
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map(({ row, weight }, i) => (
                       <tr key={i}>
                         {row.map((cell, j) => (
-                          <td key={j}>{String(cell)}</td>
+                          <td key={j}>{formatCellValue(activeView.columns[j] || "", cell)}</td>
                         ))}
-                        <td>{weight}</td>
+                        {showWeights && <td>{weight}</td>}
                       </tr>
                     ))}
                   </tbody>
@@ -372,13 +418,18 @@ export function App() {
                   rows.slice(0, 10).map(({ row }, i) => {
                     const val = Number(row[chartColIdx]);
                     const pct = Math.min(100, (Math.abs(val) / maxChartVal) * 100);
+                    const metricCol = activeView.columns[chartColIdx] || "";
+                    const labelCol = activeView.columns[0] || "";
+                    const displayVal = isMoneyColumn(metricCol)
+                      ? formatCurrency(val)
+                      : val.toLocaleString();
                     return (
                       <div key={i} className="bar-row">
-                        <span className="bar-label">{String(row[0])}</span>
+                        <span className="bar-label">{formatBarLabel(labelCol, row[0])}</span>
                         <div className="bar-track">
                           <div className="bar-fill" style={{ width: `${pct}%` }} />
                         </div>
-                        <span className="bar-num">{val.toLocaleString()}</span>
+                        <span className="bar-num">{displayVal}</span>
                       </div>
                     );
                   })}
