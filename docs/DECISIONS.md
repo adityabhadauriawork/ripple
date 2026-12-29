@@ -56,3 +56,16 @@ line of the engine can be explained and defended.
   base-table states into the new `ViewPlan` so views created after data load
   match SQLite right away.
 - **Self-joins**: Supported via distinct table aliases (`FROM t a JOIN t b ON ...`).
+
+## Milestone 3 — Durable Server
+
+- **Engine stays stdlib-only**: All networking (`websockets==17.4`) and
+  persistence (`server/wal.py`, `server/checkpoint.py`, `server/store.py`,
+  `server/ws_server.py`) live in `server/`, leaving `ripple/` 100% standard
+  library.
+- **Directory `fsync` portability**: `fsync_directory()` opens the directory fd
+  and calls `os.fsync()` on POSIX; on Windows (`os.name == "nt"`), directory
+  fds cannot be opened with `os.open`, so `os.replace()` + file `fsync` is used.
+- **Slow-subscriber eviction**: Each WebSocket subscriber has a bounded
+  `asyncio.Queue` drained by its own sender task; `QueueFull` evicts the slow
+  subscriber with WebSocket code `1013` so the single writer never blocks.

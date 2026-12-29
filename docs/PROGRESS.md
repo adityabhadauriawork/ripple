@@ -41,12 +41,15 @@
   ring buffer + `RippleServer` (`server/ws_server.py`) WebSocket JSON protocol
   with snapshot/gapless-resume and slow-subscriber eviction (3 tests) +
   `docs/learn/m3-stage2-3-durable-server.md`.
+- **Milestone 3 / Stage 4**: Hard-kill (`proc.kill()` / `kill -9`) multi-cycle
+  crash recovery test against SQLite (`tests/test_crash.py`, 93 total tests
+  passing) + `docs/learn/m3-stage4-crash-recovery.md`.
 
 ## Next
-- **Milestone 3 / Stage 4**: Hard-kill (`kill -9` / `proc.kill()`) crash tests
-  against SQLite (`tests/test_crash.py`).
-- **Milestone 4**: Web app (React+TS, Node+Express, MongoDB, Docker Compose,
-  GitHub Actions, README).
+- **Milestone 4**: Web app (Node + Express gateway with MongoDB auth & saved
+  dashboards, React + TypeScript Vite UI with SQL editor, live tables/charts,
+  operator graph, delta vs full-recompute panel, seeded order generator + fraud
+  alert demo, Docker Compose, GitHub Actions CI, and README).
 - **Milestone 1 / Stage 3**: `EquiJoin` operator.
 - **Milestone 1 / Stage 4**: `GroupBy` (`COUNT(*)`, multiple `SUM`s).
 - **Milestone 1 / Stage 5**: Composed pipeline tests + `bench/` (10k, 100k, 1M
