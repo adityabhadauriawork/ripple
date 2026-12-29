@@ -28,3 +28,10 @@ line of the engine can be explained and defended.
   because Windows/OneDrive scheduling stalls triggered `DeadlineExceeded`
   (e.g. 535 ms vs 0.08 ms on replay) on otherwise sub-millisecond tests.
   Example counts and assertions are untouched.
+
+## Stage 3 — EquiJoin
+
+- **Composite keys and empty-bucket pruning**: `EquiJoin.on_columns` accepts
+  either a single `int` column index or a `Sequence[int]` for composite keys.
+  When all rows for a key reach weight `0`, the key bucket is deleted from
+  `_left_index` / `_right_index` to prevent unbounded memory growth.
