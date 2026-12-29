@@ -6,6 +6,8 @@ workloads where Ripple is slower than SQLite.
 
 from __future__ import annotations
 
+import ctypes
+import gc
 import os
 import platform
 import random
@@ -13,11 +15,45 @@ import sqlite3
 import statistics
 import sys
 import time
+import tracemalloc
 from dataclasses import dataclass
 
 from ripple import Accumulator, Count, EquiJoin, Filter, GroupBy, Sum, ZSet
 
 REGIONS = ("north", "south", "east", "west", "central")
+
+
+def _process_rss_mb() -> float:
+    """Return current process resident set size (RSS) in MiB."""
+    if os.name == "nt":
+        class _PROCESS_MEMORY_COUNTERS(ctypes.Structure):
+            _fields_ = [
+                ("cb", ctypes.c_ulong),
+                ("PageFaultCount", ctypes.c_ulong),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        counters = _PROCESS_MEMORY_COUNTERS()
+        counters.cb = ctypes.sizeof(counters)
+        get_proc = ctypes.windll.kernel32.GetCurrentProcess
+        get_proc.restype = ctypes.c_void_p
+        get_mem = ctypes.windll.psapi.GetProcessMemoryInfo
+        get_mem.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong]
+        get_mem.restype = ctypes.c_int
+        if get_mem(get_proc(), ctypes.byref(counters), counters.cb):
+            return counters.WorkingSetSize / (1024.0 * 1024.0)
+        return 0.0
+    import resource
+
+    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return (rss / (1024.0 * 1024.0)) if sys.platform == "darwin" else (rss / 1024.0)
 
 
 @dataclass(frozen=True)
@@ -29,6 +65,8 @@ class BenchResult:
     ripple_p95_ms: float
     sqlite_median_ms: float
     sqlite_p95_ms: float
+    ripple_mem_mb: float
+    process_rss_mb: float
 
     @property
     def speedup(self) -> float:
@@ -72,12 +110,19 @@ def bench_filter_groupby(n_rows: int, delta_size: int, iterations: int) -> Bench
     conn.execute("ANALYZE")
     conn.commit()
 
-    # Set up Ripple
+    # Set up Ripple and measure Python heap retained by Ripple operators
+    gc.collect()
+    tracemalloc.start()
     flt = Filter(lambda r: int(r[3]) >= 5000)
     gb = GroupBy(key_cols=2, aggregates=(Count(), Sum(3)))
     acc = Accumulator()
     init_delta = ZSet.from_rows(orders)
     acc.step(gb.step(flt.step(init_delta)))
+    del init_delta
+    cur_bytes, _ = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    ripple_mem_mb = cur_bytes / (1024.0 * 1024.0)
+    rss_mb = _process_rss_mb()
 
     query = (
         "SELECT region, COUNT(*), SUM(cents) FROM orders "
@@ -135,6 +180,8 @@ def bench_filter_groupby(n_rows: int, delta_size: int, iterations: int) -> Bench
         ripple_p95_ms=r_p95,
         sqlite_median_ms=s_med,
         sqlite_p95_ms=s_p95,
+        ripple_mem_mb=ripple_mem_mb,
+        process_rss_mb=rss_mb,
     )
 
 
@@ -156,10 +203,16 @@ def bench_join_groupby(n_rows: int, delta_size: int, iterations: int) -> BenchRe
     conn.execute("ANALYZE")
     conn.commit()
 
+    gc.collect()
+    tracemalloc.start()
     join = EquiJoin.on_columns(1, 0)
     gb = GroupBy(key_cols=4, aggregates=(Count(), Sum(2)))
     acc = Accumulator()
     acc.step(gb.step(join.step(ZSet.from_rows(orders), ZSet.from_rows(customers))))
+    cur_bytes, _ = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    ripple_mem_mb = cur_bytes / (1024.0 * 1024.0)
+    rss_mb = _process_rss_mb()
 
     query = (
         "SELECT c.region, COUNT(*), SUM(o.cents) "
@@ -212,6 +265,8 @@ def bench_join_groupby(n_rows: int, delta_size: int, iterations: int) -> BenchRe
         ripple_p95_ms=r_p95,
         sqlite_median_ms=s_med,
         sqlite_p95_ms=s_p95,
+        ripple_mem_mb=ripple_mem_mb,
+        process_rss_mb=rss_mb,
     )
 
 
@@ -248,6 +303,17 @@ def bench_bulk_load_slower(n_rows: int, iterations: int) -> BenchResult:
         ripple_times.append(t1 - t0)
         sqlite_times.append(t3 - t2)
 
+    gc.collect()
+    tracemalloc.start()
+    flt_m = Filter(lambda r: int(r[3]) >= 5000)
+    gb_m = GroupBy(key_cols=2, aggregates=(Count(), Sum(3)))
+    acc_m = Accumulator()
+    acc_m.step(gb_m.step(flt_m.step(ZSet.from_rows(orders))))
+    _, peak_bytes = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    ripple_mem_mb = peak_bytes / (1024.0 * 1024.0)
+    rss_mb = _process_rss_mb()
+
     r_med, r_p95 = _stats_ms(ripple_times)
     s_med, s_p95 = _stats_ms(sqlite_times)
     return BenchResult(
@@ -258,6 +324,8 @@ def bench_bulk_load_slower(n_rows: int, iterations: int) -> BenchResult:
         ripple_p95_ms=r_p95,
         sqlite_median_ms=s_med,
         sqlite_p95_ms=s_p95,
+        ripple_mem_mb=ripple_mem_mb,
+        process_rss_mb=rss_mb,
     )
 
 
@@ -276,10 +344,16 @@ def bench_high_churn_slower(n_rows: int, churn_frac: float, iterations: int) -> 
     conn.execute("ANALYZE")
     conn.commit()
 
+    gc.collect()
+    tracemalloc.start()
     flt = Filter(lambda r: int(r[3]) >= 5000)
     gb = GroupBy(key_cols=2, aggregates=(Count(), Sum(3)))
     acc = Accumulator()
     acc.step(gb.step(flt.step(ZSet.from_rows(orders))))
+    _, peak_bytes = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    ripple_mem_mb = peak_bytes / (1024.0 * 1024.0)
+    rss_mb = _process_rss_mb()
 
     query = (
         "SELECT region, COUNT(*), SUM(cents) FROM orders "
@@ -328,6 +402,8 @@ def bench_high_churn_slower(n_rows: int, churn_frac: float, iterations: int) -> 
         ripple_p95_ms=r_p95,
         sqlite_median_ms=s_med,
         sqlite_p95_ms=s_p95,
+        ripple_mem_mb=ripple_mem_mb,
+        process_rss_mb=rss_mb,
     )
 
 
@@ -356,7 +432,8 @@ def main() -> None:
     header = (
         f"{'Workload':<42} {'Rows':>10} {'Delta':>8} "
         f"{'Ripple med':>11} {'Ripple p95':>11} "
-        f"{'SQLite med':>11} {'SQLite p95':>11} {'Speedup':>9}"
+        f"{'SQLite med':>11} {'SQLite p95':>11} {'Speedup':>9} "
+        f"{'Ripple MB':>10} {'RSS MB':>9}"
     )
     print(header)
     print("-" * len(header))
@@ -365,7 +442,7 @@ def main() -> None:
             f"{r.workload:<42} {r.rows:>10,} {r.delta_size:>8,} "
             f"{r.ripple_median_ms:>9.3f}ms {r.ripple_p95_ms:>9.3f}ms "
             f"{r.sqlite_median_ms:>9.3f}ms {r.sqlite_p95_ms:>9.3f}ms "
-            f"{r.speedup:>8.1f}x"
+            f"{r.speedup:>8.1f}x {r.ripple_mem_mb:>8.2f}MB {r.process_rss_mb:>7.1f}MB"
         )
 
 

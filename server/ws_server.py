@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import websockets
 from websockets.asyncio.server import Server, ServerConnection, serve
@@ -40,6 +43,7 @@ class RippleServer:
         checkpoint_interval: int = 100,
         delta_history_limit: int = 256,
         subscriber_queue_size: int = 64,
+        auth_token: str | None = None,
     ) -> None:
         self._store = DurableStore(
             data_dir,
@@ -49,6 +53,7 @@ class RippleServer:
         self._host = host
         self._port = port
         self._subscriber_queue_size = subscriber_queue_size
+        self._auth_token = auth_token or None
         self._subscribers: set[_Subscriber] = set()
         self._server: Server | None = None
         self._bound_port: int = port
@@ -126,7 +131,29 @@ class RippleServer:
             sub.closed = True
             self._subscribers.discard(sub)
 
+    def _is_authorized(self, ws: ServerConnection) -> bool:
+        if self._auth_token is None:
+            return True
+        req = ws.request
+        if req is None:
+            return False
+        auth_header = req.headers.get("Authorization", "")
+        candidate: str | None = None
+        if auth_header.startswith("Bearer "):
+            candidate = auth_header[7:].strip()
+        else:
+            qs = parse_qs(urlsplit(req.path).query)
+            tok_list = qs.get("token")
+            if tok_list:
+                candidate = tok_list[0]
+        if not candidate:
+            return False
+        return hmac.compare_digest(candidate, self._auth_token)
+
     async def _handle_connection(self, ws: ServerConnection) -> None:
+        if not self._is_authorized(ws):
+            await ws.close(code=4401, reason="Unauthorized")
+            return
         sub = _Subscriber(ws=ws, queue=asyncio.Queue(maxsize=self._subscriber_queue_size))
         self._subscribers.add(sub)
         sender_task = asyncio.create_task(self._sender_loop(sub))
@@ -311,6 +338,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--data-dir", default="./ripple_data")
     parser.add_argument("--checkpoint-interval", type=int, default=100)
+    parser.add_argument("--auth-token", default=os.environ.get("RIPPLE_AUTH_TOKEN", ""))
     args = parser.parse_args()
 
     async def _run() -> None:
@@ -319,6 +347,7 @@ def main() -> None:
             host=args.host,
             port=args.port,
             checkpoint_interval=args.checkpoint_interval,
+            auth_token=args.auth_token or None,
         )
         await srv.start()
         print(f"Ripple server listening on {srv.url} (data_dir={args.data_dir})", flush=True)

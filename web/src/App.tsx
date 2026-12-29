@@ -38,6 +38,7 @@ export function App() {
   const [dashName, setDashName] = useState("");
 
   const wsRef = useRef<WebSocket | null>(null);
+  const lastSeqRef = useRef<number | null>(null);
 
   async function refreshStatus() {
     try {
@@ -60,43 +61,67 @@ export function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // Subscribe to selected live view over WebSocket (snapshot + numbered deltas)
+  // Subscribe to selected live view over authenticated WebSocket with auto-reconnect (A-02, A-05)
   useEffect(() => {
-    if (!status || !status.views[selectedView]) return;
-    const ws = new WebSocket(wsBaseUrl());
-    wsRef.current = ws;
+    if (!token || !status || !status.views[selectedView]) return;
+    let cancelled = false;
+    let reconnectTimer: number | undefined;
+    lastSeqRef.current = null;
 
-    ws.onopen = () => {
-      ws.send(JSON.stringify({ type: "subscribe", view: selectedView, last_seq: null }));
-    };
-    ws.onmessage = (ev) => {
-      const msg = JSON.parse(ev.data);
-      if (msg.type === "snapshot" && msg.view === selectedView) {
-        const next = new Map<string, { row: CellValue[]; weight: number }>();
-        for (const [row, weight] of msg.rows as ZSetEntry[]) {
-          next.set(JSON.stringify(row), { row, weight });
-        }
-        setRowsMap(next);
-        setViewSeq(msg.seq);
-      } else if (msg.type === "delta" && msg.view === selectedView) {
-        setRowsMap((prev) => {
-          const next = new Map(prev);
-          for (const [row, deltaW] of msg.changes as ZSetEntry[]) {
-            const key = JSON.stringify(row);
-            const cur = next.get(key)?.weight || 0;
-            const updated = cur + deltaW;
-            if (updated === 0) next.delete(key);
-            else next.set(key, { row, weight: updated });
+    function connect() {
+      if (cancelled) return;
+      const ws = new WebSocket(`${wsBaseUrl()}?token=${encodeURIComponent(token)}`);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        ws.send(
+          JSON.stringify({
+            type: "subscribe",
+            view: selectedView,
+            last_seq: lastSeqRef.current,
+          })
+        );
+      };
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "snapshot" && msg.view === selectedView) {
+          const next = new Map<string, { row: CellValue[]; weight: number }>();
+          for (const [row, weight] of msg.rows as ZSetEntry[]) {
+            next.set(JSON.stringify(row), { row, weight });
           }
-          return next;
-        });
-        setViewSeq(msg.seq);
-      }
-    };
+          setRowsMap(next);
+          setViewSeq(msg.seq);
+          lastSeqRef.current = msg.seq;
+        } else if (msg.type === "delta" && msg.view === selectedView) {
+          setRowsMap((prev) => {
+            const next = new Map(prev);
+            for (const [row, deltaW] of msg.changes as ZSetEntry[]) {
+              const key = JSON.stringify(row);
+              const cur = next.get(key)?.weight || 0;
+              const updated = cur + deltaW;
+              if (updated === 0) next.delete(key);
+              else next.set(key, { row, weight: updated });
+            }
+            return next;
+          });
+          setViewSeq(msg.seq);
+          lastSeqRef.current = msg.seq;
+        }
+      };
+      ws.onclose = () => {
+        if (!cancelled) {
+          reconnectTimer = window.setTimeout(connect, 1000);
+        }
+      };
+    }
+
+    connect();
     return () => {
-      ws.close();
+      cancelled = true;
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
+      wsRef.current?.close();
     };
-  }, [selectedView, Boolean(status?.views[selectedView])]);
+  }, [token, selectedView, Boolean(status?.views[selectedView])]);
 
   // Load saved dashboards when logged in
   useEffect(() => {
@@ -160,10 +185,17 @@ export function App() {
   }
 
   async function handleRunSql() {
+    if (!token) {
+      setSqlMessage("Error: Please register or log in first.");
+      return;
+    }
     setSqlMessage("Running...");
     const res = await fetch(`${API_BASE}/api/sql`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
       body: JSON.stringify({ sql: sqlText }),
     });
     const body = await res.json();
@@ -177,7 +209,14 @@ export function App() {
   }
 
   async function toggleDemo(start: boolean) {
-    await fetch(`${API_BASE}/api/demo/${start ? "start" : "stop"}`, { method: "POST" });
+    if (!token) {
+      setAuthMsg("Please log in to control the demo.");
+      return;
+    }
+    await fetch(`${API_BASE}/api/demo/${start ? "start" : "stop"}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
     await refreshStatus();
   }
 

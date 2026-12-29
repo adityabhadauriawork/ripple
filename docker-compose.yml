@@ -10,6 +10,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.engine
+    environment:
+      RIPPLE_AUTH_TOKEN: "${RIPPLE_AUTH_TOKEN:?Set RIPPLE_AUTH_TOKEN in .env}"
     ports:
       - "8765:8765"
     volumes:
@@ -21,8 +23,9 @@ services:
     environment:
       PORT: "4000"
       RIPPLE_WS_URL: "ws://ripple-server:8765"
+      RIPPLE_AUTH_TOKEN: "${RIPPLE_AUTH_TOKEN:?Set RIPPLE_AUTH_TOKEN in .env}"
       MONGODB_URI: "mongodb://mongo:27017/ripple"
-      JWT_SECRET: "ripple-demo-secret-change-in-prod"
+      JWT_SECRET: "${JWT_SECRET:?Set JWT_SECRET in .env}"
     ports:
       - "4000:4000"
     depends_on:

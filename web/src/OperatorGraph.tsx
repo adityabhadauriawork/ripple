@@ -6,18 +6,50 @@ export function OperatorGraph({ graph }: { graph: ViewGraph | null }) {
     return <p className="muted">Select a live view to inspect its operator graph.</p>;
   }
 
+  // Compute topological depth layer per node so multi-join graphs never overlap.
+  const parents = new Map<string, string[]>();
+  for (const n of graph.nodes) parents.set(n.id, []);
+  for (const e of graph.edges) {
+    parents.get(e.to)?.push(e.from);
+  }
+  const depth = new Map<string, number>();
+  const computeDepth = (id: string): number => {
+    if (depth.has(id)) return depth.get(id)!;
+    const ps = parents.get(id) || [];
+    const d = ps.length === 0 ? 0 : 1 + Math.max(...ps.map(computeDepth));
+    depth.set(id, d);
+    return d;
+  };
+  for (const n of graph.nodes) computeDepth(n.id);
+
+  const layers = new Map<number, typeof graph.nodes>();
+  for (const n of graph.nodes) {
+    const d = depth.get(n.id) || 0;
+    const arr = layers.get(d) || [];
+    arr.push(n);
+    layers.set(d, arr);
+  }
+
   const nodeW = 190;
   const nodeH = 52;
-  const gapY = 34;
-  const width = 460;
-  const height = Math.max(180, graph.nodes.length * (nodeH + gapY) + 20);
+  const gapX = 24;
+  const gapY = 38;
+  const maxCols = Math.max(1, ...[...layers.values()].map((l) => l.length));
+  const width = Math.max(460, maxCols * (nodeW + gapX) + 40);
+  const numLayers = Math.max(1, ...layers.keys()) + 1;
+  const height = Math.max(180, numLayers * (nodeH + gapY) + 32);
 
   const positions = new Map<string, { x: number; y: number }>();
-  graph.nodes.forEach((n, idx) => {
-    const x = n.kind === "TableScan" ? (idx % 2 === 0 ? 24 : 240) : 132;
-    const y = 16 + idx * (nodeH + gapY);
-    positions.set(n.id, { x, y });
-  });
+  for (const [d, nodes] of layers.entries()) {
+    const rowW = nodes.length * nodeW + (nodes.length - 1) * gapX;
+    const startX = (width - rowW) / 2;
+    nodes.forEach((n, idx) => {
+      positions.set(n.id, {
+        x: startX + idx * (nodeW + gapX),
+        y: 16 + d * (nodeH + gapY),
+      });
+    });
+  }
 
   return (
     <svg width="100%" viewBox={`0 0 ${width} ${height}`} className="graph-svg">

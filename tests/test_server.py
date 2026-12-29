@@ -242,3 +242,63 @@ def test_slow_subscriber_is_evicted_without_blocking_writer(tmp_path: Path) -> N
             await srv.stop()
 
     asyncio.run(_run())
+
+
+def test_durable_store_bounds_applied_tx_ids_memory(tmp_path: Path) -> None:
+    """Regression test for A-04: _applied_tx_ids must stay bounded in memory & checkpoint."""
+    store = DurableStore(tmp_path, checkpoint_interval=100, max_tx_ids=5)
+    store.execute_ddl("CREATE TABLE t (id INTEGER)", tx_id="ddl-0")
+    for i in range(1, 15):
+        store.apply({"t": ZSet({(i,): 1})}, tx_id=f"tx-{i}")
+
+    assert len(store._applied_tx_ids) == 5
+    # Most recent 5 tx_ids are retained for deduplication; oldest evicted.
+    assert "tx-14" in store._applied_tx_ids
+    assert "tx-10" in store._applied_tx_ids
+    assert "tx-1" not in store._applied_tx_ids
+
+    store.checkpoint()
+    store.close()
+
+    restarted = DurableStore(tmp_path, max_tx_ids=5)
+    assert len(restarted._applied_tx_ids) == 5
+    res = restarted.apply({"t": ZSet({(14,): 1})}, tx_id="tx-14")
+    assert res.duplicate is True
+    restarted.close()
+
+
+def test_ws_auth_token_rejects_unauthorized_and_allows_valid(tmp_path: Path) -> None:
+    """Regression test for A-01: engine WebSocket enforces bearer token auth when configured."""
+
+    async def _run() -> None:
+        srv = RippleServer(tmp_path, auth_token="secret-engine-token-12345")
+        await srv.start()
+        try:
+            # 1. Missing token -> rejected with 4401
+            async with websockets.connect(srv.url) as ws:
+                try:
+                    await ws.recv()
+                    raise AssertionError("Expected unauthorized connection to close")
+                except websockets.ConnectionClosed as exc:
+                    assert exc.rcvd is not None and exc.rcvd.code == 4401
+
+            # 2. Wrong token -> rejected with 4401
+            async with websockets.connect(f"{srv.url}?token=wrong") as ws:
+                try:
+                    await ws.recv()
+                    raise AssertionError("Expected bad token connection to close")
+                except websockets.ConnectionClosed as exc:
+                    assert exc.rcvd is not None and exc.rcvd.code == 4401
+
+            # 3. Valid Bearer header -> allowed
+            async with websockets.connect(
+                srv.url,
+                additional_headers={"Authorization": "Bearer secret-engine-token-12345"},
+            ) as ws:
+                await ws.send(json.dumps({"type": "status"}))
+                reply = json.loads(await ws.recv())
+                assert reply["type"] == "status"
+        finally:
+            await srv.stop()
+
+    asyncio.run(_run())

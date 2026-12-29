@@ -51,6 +51,11 @@
   (`server/demo_seed.py` + `tests/test_demo_seed.py`); Docker Compose, GitHub
   Actions CI (`.github/workflows/ci.yml`), `README.md`, and
   `docs/learn/m4-web-app-and-architecture.md`.
+- **Audit (M1–M4)**: Completed full security, correctness, and reliability
+  audit (`docs/AUDIT.md`); fixed all 10 findings (A-01 through A-10) with
+  regression tests; verified live E2E stack + engine restart, 10k/100k/1M
+  benchmarks with memory usage, 10,000 Hypothesis stress examples (5k operators
+  + 5k SQL fuzzer), and 100 random `kill -9` crash-recovery cycles vs SQLite.
 
 ## Next
 - Await user go-ahead before starting LATER items (sharding, failure simulator,

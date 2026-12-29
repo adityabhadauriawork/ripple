@@ -25,15 +25,47 @@ function mulberry32(seed) {
   };
 }
 
-export function createApp({ store, rippleRpc, jwtSecret = "dev-ripple-secret" }) {
+export function createApp({ store, rippleRpc, jwtSecret }) {
+  if (!jwtSecret || typeof jwtSecret !== "string" || jwtSecret.length < 16) {
+    throw new Error("jwtSecret is required and must be at least 16 characters");
+  }
+
   const app = express();
   app.use(cors());
   app.use(express.json());
 
-  let demoTimer = null;
+  let demoActive = false;
+  let demoTimeout = null;
   let demoOrderId = 1;
   let demoBatch = 0;
-  let demoRng = mulberry32(42);
+  const demoRng = mulberry32(42);
+
+  async function runDemoTick() {
+    if (!demoActive) return;
+    demoBatch += 1;
+    const entries = [];
+    for (let i = 0; i < 4; i++) {
+      const acctId = 1 + Math.floor(demoRng() * 20);
+      const highVal = demoRng() < 0.22;
+      const cents = highVal
+        ? 50000 + Math.floor(demoRng() * 100000)
+        : 500 + Math.floor(demoRng() * 15000);
+      const merchant = MERCHANTS[Math.floor(demoRng() * MERCHANTS.length)];
+      entries.push([[demoOrderId++, acctId, cents, merchant], 1]);
+    }
+    try {
+      await rippleRpc({
+        type: "apply",
+        tx_id: `demo-batch-${demoBatch}-${Date.now()}`,
+        changes: { orders: entries },
+      });
+    } catch {
+      // Keep loop alive across transient engine restarts
+    }
+    if (demoActive) {
+      demoTimeout = setTimeout(runDemoTick, 700);
+    }
+  }
 
   function requireAuth(req, res, next) {
     const header = req.headers.authorization || "";
@@ -48,7 +80,7 @@ export function createApp({ store, rippleRpc, jwtSecret = "dev-ripple-secret" })
   }
 
   app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, demoRunning: demoTimer !== null });
+    res.json({ ok: true, demoRunning: demoActive });
   });
 
   app.post("/api/auth/register", async (req, res) => {
@@ -111,13 +143,13 @@ export function createApp({ store, rippleRpc, jwtSecret = "dev-ripple-secret" })
   app.get("/api/status", async (_req, res) => {
     try {
       const reply = await rippleRpc({ type: "status" });
-      res.json({ ...reply, demoRunning: demoTimer !== null });
+      res.json({ ...reply, demoRunning: demoActive });
     } catch (err) {
       res.status(502).json({ error: String(err.message || err) });
     }
   });
 
-  app.post("/api/sql", async (req, res) => {
+  app.post("/api/sql", requireAuth, async (req, res) => {
     const { sql, tx_id } = req.body || {};
     if (!sql || typeof sql !== "string") {
       return res.status(400).json({ error: "sql string is required" });
@@ -135,7 +167,7 @@ export function createApp({ store, rippleRpc, jwtSecret = "dev-ripple-secret" })
     }
   });
 
-  app.post("/api/apply", async (req, res) => {
+  app.post("/api/apply", requireAuth, async (req, res) => {
     const { changes, tx_id } = req.body || {};
     if (!changes || typeof changes !== "object") {
       return res.status(400).json({ error: "changes object is required" });
@@ -153,7 +185,7 @@ export function createApp({ store, rippleRpc, jwtSecret = "dev-ripple-secret" })
     }
   });
 
-  app.post("/api/demo/start", async (_req, res) => {
+  app.post("/api/demo/start", requireAuth, async (_req, res) => {
     try {
       for (let i = 0; i < DEMO_DDLS.length; i++) {
         await rippleRpc({
@@ -172,29 +204,9 @@ export function createApp({ store, rippleRpc, jwtSecret = "dev-ripple-secret" })
         changes: { accounts },
       });
 
-      if (!demoTimer) {
-        demoTimer = setInterval(async () => {
-          demoBatch += 1;
-          const entries = [];
-          for (let i = 0; i < 4; i++) {
-            const acctId = 1 + Math.floor(demoRng() * 20);
-            const highVal = demoRng() < 0.22;
-            const cents = highVal
-              ? 50000 + Math.floor(demoRng() * 100000)
-              : 500 + Math.floor(demoRng() * 15000);
-            const merchant = MERCHANTS[Math.floor(demoRng() * MERCHANTS.length)];
-            entries.push([[demoOrderId++, acctId, cents, merchant], 1]);
-          }
-          try {
-            await rippleRpc({
-              type: "apply",
-              tx_id: `demo-batch-${demoBatch}-${Date.now()}`,
-              changes: { orders: entries },
-            });
-          } catch {
-            // Keep timer alive on transient errors
-          }
-        }, 700);
+      if (!demoActive) {
+        demoActive = true;
+        demoTimeout = setTimeout(runDemoTick, 200);
       }
       res.json({ demoRunning: true });
     } catch (err) {
@@ -202,10 +214,11 @@ export function createApp({ store, rippleRpc, jwtSecret = "dev-ripple-secret" })
     }
   });
 
-  app.post("/api/demo/stop", (_req, res) => {
-    if (demoTimer) {
-      clearInterval(demoTimer);
-      demoTimer = null;
+  app.post("/api/demo/stop", requireAuth, (_req, res) => {
+    demoActive = false;
+    if (demoTimeout) {
+      clearTimeout(demoTimeout);
+      demoTimeout = null;
     }
     res.json({ demoRunning: false });
   });

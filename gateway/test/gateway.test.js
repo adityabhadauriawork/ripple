@@ -4,6 +4,8 @@ import test from "node:test";
 import { createApp } from "../src/app.js";
 import { createMemoryStore } from "../src/models.js";
 
+const TEST_SECRET = "test-jwt-secret-at-least-16-chars";
+
 function startTestServer(app) {
   return new Promise((resolve) => {
     const srv = http.createServer(app);
@@ -14,16 +16,46 @@ function startTestServer(app) {
   });
 }
 
-test("auth register/login hashes password and protects dashboards CRUD", async () => {
+test("createApp rejects missing or weak jwtSecret (regression A-03)", () => {
+  const store = createMemoryStore();
+  const mockRpc = async () => ({ type: "ack", seq: 1 });
+  assert.throws(() => createApp({ store, rippleRpc: mockRpc, jwtSecret: "" }));
+  assert.throws(() => createApp({ store, rippleRpc: mockRpc, jwtSecret: "short" }));
+});
+
+test("auth register/login hashes password and protects dashboards & mutation routes (A-02)", async () => {
   const store = createMemoryStore();
   const mockRpc = async (payload) => ({ type: "ack", seq: 1, echo: payload.type });
-  const app = createApp({ store, rippleRpc: mockRpc, jwtSecret: "test-secret" });
+  const app = createApp({ store, rippleRpc: mockRpc, jwtSecret: TEST_SECRET });
   const { server, baseUrl } = await startTestServer(app);
 
   try {
-    // Unauthenticated access to dashboards is rejected
-    const unauth = await fetch(`${baseUrl}/api/dashboards`);
-    assert.equal(unauth.status, 401);
+    // Unauthenticated access to dashboards AND mutation endpoints must return 401
+    assert.equal((await fetch(`${baseUrl}/api/dashboards`)).status, 401);
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/api/sql`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sql: "CREATE TABLE t (id INTEGER)" }),
+        })
+      ).status,
+      401
+    );
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/api/apply`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ changes: {} }),
+        })
+      ).status,
+      401
+    );
+    assert.equal(
+      (await fetch(`${baseUrl}/api/demo/start`, { method: "POST" })).status,
+      401
+    );
 
     // Register user
     const reg = await fetch(`${baseUrl}/api/auth/register`, {
@@ -56,6 +88,17 @@ test("auth register/login hashes password and protects dashboards CRUD", async (
     });
     assert.equal(goodLogin.status, 200);
     const { token } = await goodLogin.json();
+
+    // Authenticated SQL call succeeds
+    const sqlRes = await fetch(`${baseUrl}/api/sql`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ sql: "CREATE TABLE t (id INTEGER)" }),
+    });
+    assert.equal(sqlRes.status, 200);
 
     // Create, list, and delete saved dashboard
     const createRes = await fetch(`${baseUrl}/api/dashboards`, {

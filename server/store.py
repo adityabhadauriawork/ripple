@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -66,19 +66,21 @@ class DurableStore:
         *,
         checkpoint_interval: int = 100,
         delta_history_limit: int = 256,
+        max_tx_ids: int = 10_000,
     ) -> None:
         self._data_dir = Path(data_dir)
         self._data_dir.mkdir(parents=True, exist_ok=True)
         self._wal_path = self._data_dir / "ripple.wal"
         self._checkpoint_interval = max(1, checkpoint_interval)
         self._delta_history_limit = max(1, delta_history_limit)
+        self._max_tx_ids = max(1, max_tx_ids)
 
         self._lock = threading.Lock()
         self._db = Database()
         self._seq: int = 0
         self._wal_records_since_ckpt: int = 0
         self._ddl_log: list[str] = []
-        self._applied_tx_ids: dict[str, int] = {}
+        self._applied_tx_ids: OrderedDict[str, int] = OrderedDict()
         # Numbered delta history: deque of (seq, {view_name: ZSet})
         self._history: deque[tuple[int, dict[str, ZSet]]] = deque(
             maxlen=self._delta_history_limit
@@ -88,13 +90,19 @@ class DurableStore:
         self._recover()
         self._wal = WriteAheadLog(self._wal_path)
 
+    def _record_tx_id(self, tx_id: str, seq: int) -> None:
+        self._applied_tx_ids[tx_id] = seq
+        self._applied_tx_ids.move_to_end(tx_id)
+        while len(self._applied_tx_ids) > self._max_tx_ids:
+            self._applied_tx_ids.popitem(last=False)
+
     def _recover(self) -> None:
         ckpt = load_checkpoint(self._data_dir)
         if ckpt is not None:
             self._seq = int(ckpt["last_seq"])
-            self._applied_tx_ids = {
-                str(k): int(v) for k, v in ckpt.get("applied_tx_ids", {}).items()
-            }
+            self._applied_tx_ids = OrderedDict()
+            for k, v in ckpt.get("applied_tx_ids", {}).items():
+                self._record_tx_id(str(k), int(v))
             ddl_log: list[str] = list(ckpt.get("ddl_log", []))
             self._ddl_log = ddl_log
 
@@ -142,7 +150,7 @@ class DurableStore:
             else:
                 raise ValueError(f"Unknown WAL record kind: {kind!r}")
             self._seq = rec_seq
-            self._applied_tx_ids[tx_id] = rec_seq
+            self._record_tx_id(tx_id, rec_seq)
             self._wal_records_since_ckpt += 1
 
     @property
@@ -204,7 +212,7 @@ class DurableStore:
 
             self._seq = next_seq
             self._ddl_log.append(sql)
-            self._applied_tx_ids[tx_id] = next_seq
+            self._record_tx_id(tx_id, next_seq)
             self._history.append((next_seq, {}))
             self._wal_records_since_ckpt += 1
             self._maybe_checkpoint_locked()
@@ -262,7 +270,7 @@ class DurableStore:
             self._last_delta_ms = delta_ms
 
             self._seq = next_seq
-            self._applied_tx_ids[tx_id] = next_seq
+            self._record_tx_id(tx_id, next_seq)
             self._history.append((next_seq, view_deltas))
             self._wal_records_since_ckpt += 1
             self._maybe_checkpoint_locked()

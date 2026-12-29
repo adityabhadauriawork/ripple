@@ -9,18 +9,18 @@
   reporting **median** and **p95** in milliseconds.
 - **Command**: `PYTHONPATH=. .\.venv\Scripts\python.exe bench\run_benchmarks.py`
 
-## Results
+## Results (with Memory Usage)
 
-| Workload | Rows | Delta | Ripple med | Ripple p95 | SQLite med | SQLite p95 | Speedup |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Filter+GroupBy (delta=10) | 10,000 | 10 | 0.087 ms | 0.250 ms | 3.458 ms | 5.011 ms | 39.7x |
-| Filter+GroupBy (delta=10) | 100,000 | 10 | 0.102 ms | 0.310 ms | 43.542 ms | 115.619 ms | 425.8x |
-| Filter+GroupBy (delta=10) | 1,000,000 | 10 | 0.096 ms | 0.100 ms | 351.987 ms | 514.392 ms | 3,655.1x |
-| Join+GroupBy (delta=10) | 10,000 | 10 | 0.178 ms | 0.196 ms | 11.156 ms | 11.790 ms | 62.5x |
-| Join+GroupBy (delta=10) | 100,000 | 10 | 0.201 ms | 0.327 ms | 142.415 ms | 147.382 ms | 707.8x |
-| Join+GroupBy (delta=10) | 1,000,000 | 10 | 0.223 ms | 0.235 ms | 1,976.205 ms | 2,054.670 ms | 8,865.9x |
-| Bulk load 100% (Filter+GroupBy) | 100,000 | 100,000 | 154.157 ms | 156.427 ms | 235.659 ms | 236.881 ms | 1.5x |
-| 50% churn query vs delta (Ripple slower) | 100,000 | 50,000 | 110.476 ms | 112.476 ms | 32.297 ms | 32.742 ms | **0.3x** |
+| Workload | Rows | Delta | Ripple med | Ripple p95 | SQLite med | SQLite p95 | Speedup | Ripple Heap | Process RSS |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Filter+GroupBy (delta=10) | 10,000 | 10 | 0.139 ms | 0.220 ms | 4.834 ms | 5.264 ms | 34.9x | 0.10 MB | 27.2 MB |
+| Filter+GroupBy (delta=10) | 100,000 | 10 | 0.127 ms | 0.232 ms | 58.292 ms | 90.100 ms | 460.6x | 0.10 MB | 47.1 MB |
+| Filter+GroupBy (delta=10) | 1,000,000 | 10 | 0.094 ms | 0.099 ms | 691.141 ms | 713.473 ms | 7,329.2x | 0.10 MB | 243.8 MB |
+| Join+GroupBy (delta=10) | 10,000 | 10 | 0.191 ms | 0.227 ms | 11.900 ms | 100.189 ms | 62.4x | 1.08 MB | 46.4 MB |
+| Join+GroupBy (delta=10) | 100,000 | 10 | 0.205 ms | 0.264 ms | 296.027 ms | 334.649 ms | 1,440.5x | 7.44 MB | 64.4 MB |
+| Join+GroupBy (delta=10) | 1,000,000 | 10 | 0.327 ms | 0.438 ms | 4,802.327 ms | 5,139.583 ms | 14,663.6x | 75.66 MB | 388.4 MB |
+| Bulk load 100% (Filter+GroupBy) | 100,000 | 100,000 | 228.178 ms | 259.675 ms | 352.470 ms | 365.333 ms | 1.5x | 8.75 MB | 85.5 MB |
+| **50% churn query vs delta (Ripple slower)** | **100,000** | **50,000** | **538.131 ms** | **3,752.450 ms** | **137.009 ms** | **309.657 ms** | **0.3x** | **8.75 MB** | **66.2 MB** |
 
 ## Takeaways
 1. **Ripple scales with $|\Delta|$, not $|T|$**: Across a 100x growth in table
