@@ -20,10 +20,20 @@
   `Sum(col)`s, batch-first updates, single retract/emit, omit if unchanged,
   empty-group deletion), unit + SQLite oracle Hypothesis tests,
   `docs/04-groupby.md`, and `docs/learn/m1-stage4-groupby.md`.
+- **Milestone 1 / Stage 5**: Composed multi-operator pipeline tests against
+  SQLite (`tests/test_pipeline.py`), 10k/100k/1M benchmark suite against
+  indexed SQLite (`bench/run_benchmarks.py`), `docs/05-benchmarks.md`, and
+  `docs/learn/m1-stage5-pipelines-and-benchmarks.md`.
 
 ## Next
-- **Milestone 1 / Stage 5**: Composed pipeline tests + `bench/` (10k, 100k, 1M
-  rows vs. indexed SQLite).
+- **Milestone 2**: SQL front end (handwritten lexer, parser, planner) for
+  `CREATE TABLE`, `CREATE LIVE VIEW`, `SELECT` columns / `COUNT(*)` / `SUM`,
+  `FROM` with optional `INNER` equi-joins, `WHERE` comparisons joined by `AND`,
+  and `GROUP BY`.
+- **Milestone 3**: Durable server (WAL + CRC32 + fsync, atomic checkpoints,
+  transaction IDs, WebSocket JSON protocol, crash tests).
+- **Milestone 4**: Web app (React+TS, Node+Express, MongoDB, Docker Compose,
+  GitHub Actions, README).
 - **Milestone 1 / Stage 3**: `EquiJoin` operator.
 - **Milestone 1 / Stage 4**: `GroupBy` (`COUNT(*)`, multiple `SUM`s).
 - **Milestone 1 / Stage 5**: Composed pipeline tests + `bench/` (10k, 100k, 1M
