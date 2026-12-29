@@ -9,9 +9,12 @@
 - **Milestone 1 / Stage 1**: `Filter` stateless linear operator, unit +
   linearity + SQLite oracle Hypothesis tests, `docs/01-filter.md`, and
   `docs/learn/m1-stage1-filter.md`.
+- **Milestone 1 / Stage 2**: `Project` stateless linear operator with weight
+  coalescing, unit + linearity + SQLite oracle Hypothesis tests,
+  `docs/02-project.md`, and `docs/learn/m1-stage2-project.md`.
 
 ## Next
-- **Milestone 1 / Stage 2**: `Project` operator.
+- **Milestone 1 / Stage 3**: `EquiJoin` operator.
 - **Milestone 1 / Stage 3**: `EquiJoin` operator.
 - **Milestone 1 / Stage 4**: `GroupBy` (`COUNT(*)`, multiple `SUM`s).
 - **Milestone 1 / Stage 5**: Composed pipeline tests + `bench/` (10k, 100k, 1M
