@@ -36,14 +36,14 @@ Measured on Windows 11 (Intel 16 logical cores), Python 3.12.4, SQLite 3.45.3
 
 | Workload | Rows | Delta | Ripple med | Ripple p95 | SQLite med | SQLite p95 | Speedup | Ripple Heap | Process RSS |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Filter+GroupBy (delta=10) | 10,000 | 10 | 0.139 ms | 0.220 ms | 4.834 ms | 5.264 ms | 34.9x | 0.10 MB | 27.2 MB |
-| Filter+GroupBy (delta=10) | 100,000 | 10 | 0.127 ms | 0.232 ms | 58.292 ms | 90.100 ms | 460.6x | 0.10 MB | 47.1 MB |
-| Filter+GroupBy (delta=10) | 1,000,000 | 10 | 0.094 ms | 0.099 ms | 691.141 ms | 713.473 ms | 7,329.2x | 0.10 MB | 243.8 MB |
-| Join+GroupBy (delta=10) | 10,000 | 10 | 0.191 ms | 0.227 ms | 11.900 ms | 100.189 ms | 62.4x | 1.08 MB | 46.4 MB |
-| Join+GroupBy (delta=10) | 100,000 | 10 | 0.205 ms | 0.264 ms | 296.027 ms | 334.649 ms | 1,440.5x | 7.44 MB | 64.4 MB |
-| Join+GroupBy (delta=10) | 1,000,000 | 10 | 0.327 ms | 0.438 ms | 4,802.327 ms | 5,139.583 ms | 14,663.6x | 75.66 MB | 388.4 MB |
-| Bulk load 100% (Filter+GroupBy) | 100,000 | 100,000 | 228.178 ms | 259.675 ms | 352.470 ms | 365.333 ms | 1.5x | 8.75 MB | 85.5 MB |
-| **50% churn query vs delta (Ripple slower)** | **100,000** | **50,000** | **538.131 ms** | **3,752.450 ms** | **137.009 ms** | **309.657 ms** | **0.3x** | **8.75 MB** | **66.2 MB** |
+| Filter+GroupBy (delta=10) | 10,000 | 10 | 0.048 ms | 0.086 ms | 2.595 ms | 2.789 ms | 54.0x | 0.00 MB | 37.4 MB |
+| Filter+GroupBy (delta=10) | 100,000 | 10 | 0.069 ms | 0.087 ms | 29.533 ms | 37.697 ms | 427.4x | 0.00 MB | 57.4 MB |
+| Filter+GroupBy (delta=10) | 1,000,000 | 10 | 0.063 ms | 0.086 ms | 324.699 ms | 362.133 ms | 5,153.9x | 0.00 MB | 253.2 MB |
+| Join+GroupBy (delta=10) | 10,000 | 10 | 0.141 ms | 0.194 ms | 8.182 ms | 10.448 ms | 58.1x | 0.99 MB | 56.5 MB |
+| Join+GroupBy (delta=10) | 100,000 | 10 | 0.203 ms | 0.291 ms | 135.959 ms | 179.112 ms | 671.1x | 7.35 MB | 74.2 MB |
+| Join+GroupBy (delta=10) | 1,000,000 | 10 | 0.172 ms | 0.247 ms | 1,670.740 ms | 1,673.339 ms | 9,724.9x | 75.57 MB | 397.1 MB |
+| Bulk load 100% (Filter+GroupBy) | 100,000 | 100,000 | 81.650 ms | 105.191 ms | 209.760 ms | 216.553 ms | 2.6x | 8.75 MB | 98.1 MB |
+| **50% churn query vs delta (Ripple slower)** | **100,000** | **50,000** | **49.106 ms** | **50.087 ms** | **28.720 ms** | **30.287 ms** | **0.6x** | **8.75 MB** | **75.5 MB** |
 
 ---
 
