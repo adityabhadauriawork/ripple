@@ -123,6 +123,20 @@ Hypothesis stress tests, and 100-cycle `kill -9` crash tests.
     sizes: `3.035 ms` (10k) → `3.152 ms` (100k) → `3.350 ms` (1M) (**50x faster**
     at 1M rows).
 
+- **A-14 & A-15 (MEDIUM) — Docker Compose `vite preview` Proxy & Cold MongoDB Startup Race**
+  - *Issue*: `web/vite.config.ts` proxied `/api` and `/ws` to `localhost:4000`
+    (breaking inside Docker) and `gateway/src/index.js` did not retry initial
+    MongoDB connection while `mongo:7` finished booting.
+  - *Fix*: Added configurable `VITE_PROXY_TARGET` / `VITE_WS_PROXY_TARGET` on
+    `preview.proxy` in `web/vite.config.ts` + `docker-compose.yml`, and a
+    15-attempt connect retry loop in `gateway/src/index.js` (`b466a00`).
+  - *Verification*: Ran full `docker compose up --build -d` (`mongo:7`,
+    `ripple-server`, `gateway`, `web`) and verified end-to-end: registration,
+    login, saved dashboard surviving `docker compose restart gateway` in real
+    MongoDB, unauthenticated `/ws` rejection (`4401`), SQL DDL + insert/update/delete,
+    seeded + live `fraud_alerts` deltas, and `SIGKILL` + restart of
+    `ripple-server` with WAL recovery and live WebSocket delta resumption.
+
 ### LOW / VERIFIED CLEAN
 
 - **UI numbers**: Verified `web/src/App.tsx` has zero hardcoded/fake metrics;

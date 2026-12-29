@@ -42,12 +42,18 @@
 
 ## Takeaways
 1. **Ripple scales with $|\Delta|$, not $|T|$**: Across a 100x growth in table
-   size (10k → 1M rows), Ripple's small-delta latency stays flat (~0.1 ms for
-   Filter+GroupBy, ~0.2 ms for Join+GroupBy), while indexed SQLite grows
-   linearly to ~352 ms and ~1,976 ms.
-2. **Where Ripple loses**: When a single batch mutates 50% of a 100k-row table
-   (50k updates = 100k row entries in the delta Z-set: 50k deletes + 50k
-   inserts), Python dict hashing and per-row interpreter loops take **110.5 ms**
-   compared to SQLite's **32.3 ms** C-level indexed scan (**3.4x slower**).
-   Incremental view maintenance wins when $|\Delta| \ll |T|$ and loses when
-   churn approaches the full table size.
+   size (10k → 1M rows), Ripple's small-delta operator latency stays flat
+   (`0.048–0.069 ms` for `Filter+GroupBy`, `0.141–0.203 ms` for `Join+GroupBy`),
+   while indexed SQLite grows linearly to `324.7 ms` and `1,670.7 ms`. Even
+   including full WebSocket round-trip and disk WAL `fsync`, end-to-end latency
+   stays flat at `3.06–3.27 ms` from 10k to 1M rows.
+2. **Memory trade-off**: Stateless `Filter` + small-group `GroupBy` retains
+   `< 0.01 MB`, while stateful `EquiJoin` retains `75.57 MB` of Python hash
+   indexes at 1M rows to achieve `0.172 ms` incremental join updates.
+3. **Where Ripple loses**: When a single batch mutates 50% of a 100k-row table
+   (50k updates = 100k delta Z-set entries: 50k deletes + 50k inserts), Python
+   dict hashing and per-row interpreter loops take **49.1 ms** median
+   (**50.1 ms** p95) compared to SQLite's **28.7 ms** median (**30.3 ms** p95)
+   C-level indexed scan (**1.7x slower**, `0.6x`). Incremental view maintenance
+   wins when $|\Delta| \ll |T|$ and loses when churn approaches the full table
+   size.
