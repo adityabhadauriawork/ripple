@@ -27,10 +27,11 @@
 - **Milestone 2 / Stages 1–2**: Handwritten SQL lexer, immutable AST, and
   recursive-descent parser (`ripple/sql/lexer.py`, `ast.py`, `parser.py`,
   `errors.py`) with 25 unit tests and `docs/learn/m2-stage1-2-lexer-parser.md`.
+- **Milestone 2 / Stage 3**: SQL planner (`ripple/sql/planner.py`) and
+  `Database` engine (`ripple/engine.py`) with 14 tests and
+  `docs/learn/m2-stage3-planner-engine.md`.
 
 ## Next
-- **Milestone 2 / Stage 3**: SQL planner (`ripple/sql/planner.py`) and
-  `Database` engine (`ripple/engine.py`).
 - **Milestone 2 / Stage 4**: Randomized SQL query + data fuzz tests against
   SQLite (`tests/test_sql_fuzz.py`).
 - **Milestone 3**: Durable server (WAL + CRC32 + fsync, atomic checkpoints,

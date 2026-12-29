@@ -20,6 +20,7 @@ from ripple.sql.ast import (
 from ripple.sql.errors import SQLError, SQLParseError, SQLPlanError
 from ripple.sql.lexer import Token, TokenKind, tokenize
 from ripple.sql.parser import parse_sql
+from ripple.sql.planner import TableSchema, ViewPlan, plan_select
 
 __all__ = [
     "ColType",
@@ -40,8 +41,11 @@ __all__ = [
     "Statement",
     "SumExpr",
     "TableRef",
+    "TableSchema",
     "Token",
     "TokenKind",
+    "ViewPlan",
     "parse_sql",
+    "plan_select",
     "tokenize",
 ]
