@@ -36,11 +36,13 @@
 - **Milestone 3 / Stage 1**: Binary WAL with length+CRC32+`fsync` and torn-tail
   recovery (`server/wal.py`), atomic checkpoints (`server/checkpoint.py`), 4
   tests, and `docs/learn/m3-stage1-wal-checkpoint.md`.
+- **Milestone 3 / Stages 2–3**: `DurableStore` (`server/store.py`) with serial
+  writer, `tx_id` idempotency across checkpoints/restarts, and bounded delta
+  ring buffer + `RippleServer` (`server/ws_server.py`) WebSocket JSON protocol
+  with snapshot/gapless-resume and slow-subscriber eviction (3 tests) +
+  `docs/learn/m3-stage2-3-durable-server.md`.
 
 ## Next
-- **Milestone 3 / Stages 2–3**: Durable serial writer (`server/store.py`) with
-  `tx_id` idempotency + WebSocket JSON protocol with numbered deltas,
-  gapless reconnect, and slow-subscriber isolation (`server/ws_server.py`).
 - **Milestone 3 / Stage 4**: Hard-kill (`kill -9` / `proc.kill()`) crash tests
   against SQLite (`tests/test_crash.py`).
 - **Milestone 4**: Web app (React+TS, Node+Express, MongoDB, Docker Compose,
