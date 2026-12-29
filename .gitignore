@@ -6,4 +6,7 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+node_modules/
+web/dist/
+ripple_data/
 .DS_Store

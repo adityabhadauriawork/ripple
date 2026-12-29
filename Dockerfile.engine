@@ -1,0 +1,8 @@
+FROM python:3.12-slim
+WORKDIR /app
+COPY pyproject.toml ./
+COPY ripple ./ripple
+COPY server ./server
+RUN pip install --no-cache-dir websockets==17.4
+EXPOSE 8765
+CMD ["python", "-m", "server.ws_server", "--host", "0.0.0.0", "--port", "8765", "--data-dir", "/data"]

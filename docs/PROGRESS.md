@@ -44,12 +44,17 @@
 - **Milestone 3 / Stage 4**: Hard-kill (`proc.kill()` / `kill -9`) multi-cycle
   crash recovery test against SQLite (`tests/test_crash.py`, 93 total tests
   passing) + `docs/learn/m3-stage4-crash-recovery.md`.
+- **Milestone 4**: Node + Express gateway (`gateway/`) with `bcryptjs` auth,
+  JWTs, MongoDB user/dashboard models, and WS proxy; React + TypeScript (Vite)
+  dashboard (`web/`) with SQL editor, live tables/charts, SVG operator graph,
+  and measured delta vs full-recompute panel; seeded order/fraud demo
+  (`server/demo_seed.py` + `tests/test_demo_seed.py`); Docker Compose, GitHub
+  Actions CI (`.github/workflows/ci.yml`), `README.md`, and
+  `docs/learn/m4-web-app-and-architecture.md`.
 
 ## Next
-- **Milestone 4**: Web app (Node + Express gateway with MongoDB auth & saved
-  dashboards, React + TypeScript Vite UI with SQL editor, live tables/charts,
-  operator graph, delta vs full-recompute panel, seeded order generator + fraud
-  alert demo, Docker Compose, GitHub Actions CI, and README).
+- Await user go-ahead before starting LATER items (sharding, failure simulator,
+  recursive queries, optimizer, ML).
 - **Milestone 1 / Stage 3**: `EquiJoin` operator.
 - **Milestone 1 / Stage 4**: `GroupBy` (`COUNT(*)`, multiple `SUM`s).
 - **Milestone 1 / Stage 5**: Composed pipeline tests + `bench/` (10k, 100k, 1M

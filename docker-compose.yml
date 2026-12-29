@@ -1,0 +1,42 @@
+services:
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  ripple-server:
+    build:
+      context: .
+      dockerfile: Dockerfile.engine
+    ports:
+      - "8765:8765"
+    volumes:
+      - ripple_data:/data
+
+  gateway:
+    build:
+      context: ./gateway
+    environment:
+      PORT: "4000"
+      RIPPLE_WS_URL: "ws://ripple-server:8765"
+      MONGODB_URI: "mongodb://mongo:27017/ripple"
+      JWT_SECRET: "ripple-demo-secret-change-in-prod"
+    ports:
+      - "4000:4000"
+    depends_on:
+      - mongo
+      - ripple-server
+
+  web:
+    build:
+      context: ./web
+    ports:
+      - "5173:5173"
+    depends_on:
+      - gateway
+
+volumes:
+  mongo_data:
+  ripple_data:
