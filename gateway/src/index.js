@@ -20,7 +20,16 @@ async function start() {
 
   let store;
   if (MONGODB_URI) {
-    await mongoose.connect(MONGODB_URI);
+    for (let attempt = 1; attempt <= 15; attempt++) {
+      try {
+        await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 2000 });
+        break;
+      } catch (err) {
+        if (attempt === 15) throw err;
+        console.log(`Waiting for MongoDB (attempt ${attempt}/15)...`);
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+    }
     store = createMongoStore();
     console.log(`Connected to MongoDB at ${MONGODB_URI}`);
   } else if (ALLOW_MEMORY_STORE) {
