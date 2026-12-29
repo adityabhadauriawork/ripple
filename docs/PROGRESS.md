@@ -1,0 +1,20 @@
+# Ripple — Progress Log
+
+## Done
+- **Milestone 1 / Stage 0**: Repository setup, local `.venv` with pinned
+  `pytest==9.2.0` and `hypothesis==6.179.0`, `ZSet`, `BaseTable` (atomic
+  all-or-nothing batch validation), `Accumulator`, `UnaryOperator` /
+  `BinaryOperator` protocols, `SQLiteOracle` (exact bag semantics), Hypothesis
+  batch generators, and Stage 0 unit + property tests.
+
+## Next
+- **Milestone 1 / Stage 1**: `Filter` operator + unit/Hypothesis tests against
+  SQLite + `docs/01-filter.md`.
+- **Milestone 1 / Stage 2**: `Project` operator.
+- **Milestone 1 / Stage 3**: `EquiJoin` operator.
+- **Milestone 1 / Stage 4**: `GroupBy` (`COUNT(*)`, multiple `SUM`s).
+- **Milestone 1 / Stage 5**: Composed pipeline tests + `bench/` (10k, 100k, 1M
+  rows vs. indexed SQLite).
+
+## Known Bugs
+- None.

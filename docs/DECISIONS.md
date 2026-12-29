@@ -1,0 +1,30 @@
+# Ripple — Architectural & Implementation Decisions
+
+Small implementation choices made during development are recorded here so every
+line of the engine can be explained and defended.
+
+## Stage 0 — Z-Set, BaseTable, Accumulator, Oracle
+
+- **Logical immutability for `ZSet`**: All algebraic operations (`+`, `-`, `-z`,
+  `*`) return new `ZSet` instances rather than mutating in place. Cost is small
+  for deltas and prevents subtle state-aliasing bugs in stateful operators
+  (`EquiJoin`, `GroupBy`).
+- **Validation boundary**: Row value validation (non-null `int` excluding `bool`,
+  or `str`) and arity checks happen at `BaseTable.apply()`, while `ZSet` itself
+  validates only that weights are non-bool `int`s. This keeps internal operator
+  delta creation fast (important for 1M-row benchmarks) while still enforcing
+  strict input invariants at the table boundary.
+- **Same-batch insert + delete cancellation**: `ZSet.from_batch()` folds all
+  inserts, deletes, and updates into a single net delta Z-set. Inserting and
+  deleting the same row in one batch cancels to weight `0`, so `BaseTable.apply`
+  treats it as a no-op even if the row did not previously exist.
+- **Exact duplicate deletion in SQLite oracle**: Because standard SQL `DELETE`
+  deletes all matching duplicate rows, `tests/oracle.py` deletes exact
+  multiplicities via `WHERE rowid IN (SELECT rowid FROM t WHERE ... LIMIT ?)`
+  and asserts `rowcount == -weight`.
+- **Pinned dev dependencies**: `pytest==9.2.0` and `hypothesis==6.179.0` are
+  pinned in `pyproject.toml` and installed in a local `.venv`.
+- **Hypothesis `deadline=None` profile**: Configured in `tests/conftest.py`
+  because Windows/OneDrive scheduling stalls triggered `DeadlineExceeded`
+  (e.g. 535 ms vs 0.08 ms on replay) on otherwise sub-millisecond tests.
+  Example counts and assertions are untouched.
